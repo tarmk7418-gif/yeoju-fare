@@ -104,11 +104,23 @@
     .stat-box.hi .stat-val { color: var(--primary); }
     .stat-sub { font-size: 0.69rem; color: var(--muted); margin-top: 2px; }
 
+    .filter-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: end;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px; margin-top: 10px;
+    }
+    .filter-field { display: flex; flex-direction: column; min-width: 140px; flex: 1; }
+    .active-driver-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #eff6ff; border: 1px solid #93c5fd;
+      font-size: 0.84rem; font-weight: 700; color: #1e3a8a;
+    }
+
     .table-wrap { overflow-x: auto; margin-top: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
     th, td { padding: 9px 7px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
     th { background: #f8fafc; color: var(--muted); white-space: nowrap; font-weight: 700; }
     tr.overdue-row { background: #fef2f2; }
+    tr.selected-driver-row { background: #eff6ff; }
     input[type="checkbox"].row-chk { width: 17px; height: 17px; cursor: pointer; accent-color: var(--primary); }
 
     .st-pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.71rem; font-weight: 800; white-space: nowrap; }
@@ -152,7 +164,7 @@
     <div class="header-inner">
       <div class="header-title">
         <h1>🚕 여주시 배차 상황실 · 관리자</h1>
-        <p>실시간 배차 발송 · 기사 GPS 관제 · 매출 정산</p>
+        <p>실시간 배차 발송 · 기사 GPS 관제 · 기사별 매출 정산</p>
       </div>
       <div class="header-right">
         <span class="pill live" id="rt-status">실시간 연결중</span>
@@ -290,7 +302,7 @@
 
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <strong style="font-size:0.96rem;">📋 실시간 배차 현황 &amp; 운행 기록</strong>
             <select id="filter-status" style="width:auto; padding:5px 8px; font-size:13px;" onchange="ADMIN.renderDispatches()">
               <option value="all">전체 상태</option>
@@ -298,6 +310,9 @@
               <option value="active">진행중(수락·픽업)</option>
               <option value="completed">운행완료</option>
               <option value="cancelled">취소됨</option>
+            </select>
+            <select id="filter-dispatch-driver" style="width:auto; padding:5px 8px; font-size:13px;" onchange="ADMIN.renderDispatches()">
+              <option value="">전체 기사</option>
             </select>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -365,28 +380,91 @@
       </div>
     </section>
 
-    <!-- 4. 매출·운행 통계 -->
+    <!-- 4. 매출·운행 통계 (기사별 검색 및 상세 내역 포함) -->
     <section id="tab-stats" style="display:none;">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <strong>📊 기간별 완료 운행 · 매출 정산</strong>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <input type="date" id="stat-from" style="width:auto;" onchange="ADMIN.renderStats()" />
-            <span>~</span>
-            <input type="date" id="stat-to" style="width:auto;" onchange="ADMIN.renderStats()" />
-            <button type="button" class="btn-outline btn-xs" onclick="ADMIN.exportStatsCSV()">📥 정산 CSV 저장</button>
+          <strong style="font-size:0.98rem;">📊 기간별 · 기사별 매출 정산 및 검색</strong>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline btn-xs" onclick="ADMIN.setStatDatePreset('today')">오늘</button>
+            <button type="button" class="btn-outline btn-xs" onclick="ADMIN.setStatDatePreset('month')">이번달</button>
+            <button type="button" class="btn-outline btn-xs" onclick="ADMIN.setStatDatePreset('all')">전체기간</button>
+            <button type="button" class="btn-primary btn-xs" onclick="ADMIN.exportStatsCSV()">📥 정산 CSV 저장</button>
           </div>
         </div>
+
+        <div class="filter-toolbar">
+          <div class="filter-field" style="max-width:165px;">
+            <label for="stat-from">시작일</label>
+            <input type="date" id="stat-from" onchange="ADMIN.renderStats()" />
+          </div>
+          <div class="filter-field" style="max-width:165px;">
+            <label for="stat-to">종료일</label>
+            <input type="date" id="stat-to" onchange="ADMIN.renderStats()" />
+          </div>
+          <div class="filter-field" style="min-width:170px;">
+            <label for="stat-driver-select">👨‍✈️ 기사 선택 필터</label>
+            <select id="stat-driver-select" onchange="ADMIN.renderStats()">
+              <option value="">전체 기사 합산 보기</option>
+            </select>
+          </div>
+          <div class="filter-field" style="min-width:180px;">
+            <label for="stat-driver-keyword">🔍 기사명 · 고유코드 검색</label>
+            <input type="text" id="stat-driver-keyword" placeholder="예: 박상준 또는 8974" autocomplete="off" oninput="ADMIN.renderStats()" />
+          </div>
+          <button type="button" class="btn-outline btn-sm" style="height:39px;" onclick="ADMIN.resetStatFilters()">초기화</button>
+        </div>
+
+        <div id="active-driver-banner" class="active-driver-banner">
+          <span id="active-driver-banner-text">선택 기사 정산 조회 중</span>
+          <button type="button" class="btn-outline btn-xs" onclick="ADMIN.selectDriverStat('')">전체 기사 보기로 돌아가기 ✕</button>
+        </div>
+
         <div class="stat-grid" style="margin-top:12px;">
-          <div class="stat-box"><div class="stat-lbl">완료 건수</div><div class="stat-val" id="st-cnt">0건</div></div>
+          <div class="stat-box"><div class="stat-lbl" id="st-lbl-cnt">완료 건수</div><div class="stat-val" id="st-cnt">0건</div></div>
           <div class="stat-box"><div class="stat-lbl">총 주행거리</div><div class="stat-val" id="st-km">0.0 km</div></div>
           <div class="stat-box"><div class="stat-lbl">통행료 합계</div><div class="stat-val" id="st-toll">0원</div></div>
-          <div class="stat-box hi"><div class="stat-lbl">총 매출 합계</div><div class="stat-val" id="st-fare">0원</div></div>
+          <div class="stat-box hi"><div class="stat-lbl" id="st-lbl-fare">총 매출 합계</div><div class="stat-val" id="st-fare">0원</div></div>
         </div>
-        <div class="table-wrap" style="margin-top:12px;">
+
+        <div style="margin-top:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+          <strong style="font-size:0.9rem;">👨‍✈️ 기사별 매출 요약표 <span style="font-size:0.75rem; color:var(--muted); font-weight:600;">(기사 행의 [내역보기]를 누르면 아래에 상세 기록만 모아봅니다)</span></strong>
+        </div>
+        <div class="table-wrap">
           <table>
-            <thead><tr><th>기사명(코드)</th><th>완료 건수</th><th>총 거리</th><th>통행료 합계</th><th>총 매출액</th></tr></thead>
+            <thead>
+              <tr>
+                <th>기사명 (고유코드)</th>
+                <th>완료 건수</th>
+                <th>총 거리</th>
+                <th>통행료 합계</th>
+                <th>기사 매출 합계</th>
+                <th>상세조회</th>
+              </tr>
+            </thead>
             <tbody id="stats-driver-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+          <strong style="font-size:0.92rem;">🧾 검색 조건에 해당하는 완료 운행 상세 내역 (<span id="stat-detail-cnt">0</span>건)</strong>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>번호·완료일시</th>
+                <th>담당기사</th>
+                <th>출발지 → 도착지 (경유)</th>
+                <th>주행거리</th>
+                <th>통행료</th>
+                <th>확정요금</th>
+                <th>손님연락처·메모</th>
+              </tr>
+            </thead>
+            <tbody id="stats-detail-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -455,6 +533,12 @@
       const safe = Math.max(0, Math.floor(sec));
       const m = Math.floor(safe / 60), s = safe % 60;
       return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+    function localDateStr(dt = new Date()) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
     }
 
     const AC = {
@@ -914,7 +998,7 @@
         this.sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
         ROUTE.initPresets();
 
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localDateStr();
         document.getElementById('stat-from').value = today;
         document.getElementById('stat-to').value = today;
 
@@ -953,16 +1037,48 @@
         const { data } = await this.sb.from('yeoju_drivers').select('*').order('code', { ascending: true });
         this.drivers = data || [];
         this.renderDrivers();
+        this.syncDriverSelectOptions();
+        this.renderStats();
         RMAP.drawFleet(this.drivers);
       },
 
       async loadDispatches() {
-        const { data } = await this.sb.from('yeoju_dispatches').select('*').order('created_at', { ascending: false }).limit(300);
+        const { data } = await this.sb.from('yeoju_dispatches').select('*').order('created_at', { ascending: false }).limit(500);
         this.dispatches = data || [];
+        this.syncDriverSelectOptions();
         this.renderDispatches();
         this.renderTrash();
         this.renderStats();
         RMAP.drawFleet(this.drivers);
+      },
+
+      syncDriverSelectOptions() {
+        const map = new Map();
+        this.drivers.forEach(d => {
+          if (d.code) map.set(String(d.code), String(d.name || d.code));
+        });
+        this.dispatches.forEach(r => {
+          if (r.driver_code && !map.has(String(r.driver_code))) {
+            map.set(String(r.driver_code), String(r.driver_name || r.driver_code));
+          }
+        });
+        const entries = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+
+        const statSel = document.getElementById('stat-driver-select');
+        if (statSel) {
+          const prev = statSel.value;
+          statSel.innerHTML = '<option value="">전체 기사 합산 보기</option>' +
+            entries.map(([code, name]) => `<option value="${esc(code)}">${esc(name)} (${esc(code)})</option>`).join('');
+          if (prev && map.has(prev)) statSel.value = prev;
+        }
+
+        const dispSel = document.getElementById('filter-dispatch-driver');
+        if (dispSel) {
+          const prevD = dispSel.value;
+          dispSel.innerHTML = '<option value="">전체 기사</option>' +
+            entries.map(([code, name]) => `<option value="${esc(code)}">${esc(name)} (${esc(code)})</option>`).join('');
+          if (prevD && map.has(prevD)) dispSel.value = prevD;
+        }
       },
 
       async createDispatch(type) {
@@ -1020,6 +1136,7 @@
 
       renderDispatches() {
         const filter = document.getElementById('filter-status').value;
+        const driverFilter = document.getElementById('filter-dispatch-driver')?.value || '';
         const activeList = this.dispatches.filter(r => !r.deleted_at);
         const trashedList = this.dispatches.filter(r => r.deleted_at);
         document.getElementById('trash-cnt').textContent = trashedList.length;
@@ -1028,6 +1145,7 @@
         document.getElementById('hdr-active-cnt').textContent = runningCnt;
 
         const filtered = activeList.filter(r => {
+          if (driverFilter && String(r.driver_code || '') !== driverFilter) return false;
           if (filter === 'all') return true;
           if (filter === 'active') return r.status === 'accepted' || r.status === 'picked_up';
           return r.status === filter;
@@ -1095,7 +1213,9 @@
 
       toggleSelectAll(checked) {
         const filter = document.getElementById('filter-status').value;
+        const driverFilter = document.getElementById('filter-dispatch-driver')?.value || '';
         const visible = this.dispatches.filter(r => !r.deleted_at).filter(r => {
+          if (driverFilter && String(r.driver_code || '') !== driverFilter) return false;
           if (filter === 'all') return true;
           if (filter === 'active') return r.status === 'accepted' || r.status === 'picked_up';
           return r.status === filter;
@@ -1188,6 +1308,7 @@
             <td>${d.last_seen ? new Date(d.last_seen).toLocaleString('ko-KR') : '-'}</td>
             <td>${d.active === false ? '<span class="st-pill st-cancelled">정지됨</span>' : '<span class="st-pill st-picked_up">활성</span>'}</td>
             <td>
+              <button type="button" class="btn-outline btn-xs" onclick="ADMIN.jumpToDriverStats('${esc(d.code)}')">📊 매출조회</button>
               <button type="button" class="btn-outline btn-xs" onclick="ADMIN.toggleDriverActive('${esc(d.code)}', ${d.active === false})">${d.active === false ? '활성화' : '정지'}</button>
               <button type="button" class="btn-danger-outline btn-xs" onclick="ADMIN.deleteDriver('${esc(d.code)}')">삭제</button>
             </td>
@@ -1227,60 +1348,167 @@
         this.loadDrivers();
       },
 
-      getFilteredCompleted() {
+      setStatDatePreset(mode) {
+        const now = new Date();
+        if (mode === 'today') {
+          const t = localDateStr(now);
+          document.getElementById('stat-from').value = t;
+          document.getElementById('stat-to').value = t;
+        } else if (mode === 'month') {
+          const first = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+          document.getElementById('stat-from').value = first;
+          document.getElementById('stat-to').value = localDateStr(now);
+        } else if (mode === 'all') {
+          document.getElementById('stat-from').value = '';
+          document.getElementById('stat-to').value = '';
+        }
+        this.renderStats();
+      },
+
+      resetStatFilters() {
+        const t = localDateStr();
+        document.getElementById('stat-from').value = t;
+        document.getElementById('stat-to').value = t;
+        document.getElementById('stat-driver-select').value = '';
+        document.getElementById('stat-driver-keyword').value = '';
+        this.renderStats();
+      },
+
+      selectDriverStat(code) {
+        document.getElementById('stat-driver-select').value = code || '';
+        document.getElementById('stat-driver-keyword').value = '';
+        this.renderStats();
+      },
+
+      jumpToDriverStats(code) {
+        this.switchTab('stats');
+        this.setStatDatePreset('month');
+        this.selectDriverStat(code);
+      },
+
+      getDateFilteredCompleted() {
         const from = document.getElementById('stat-from').value;
         const to = document.getElementById('stat-to').value;
         return this.dispatches.filter(r => {
           if (r.deleted_at || r.status !== 'completed') return false;
-          const d = new Date(r.created_at).toLocaleDateString('sv-SE');
+          const d = localDateStr(new Date(r.created_at));
           if (from && d < from) return false;
           if (to && d > to) return false;
           return true;
         });
       },
 
-      renderStats() {
-        const list = this.getFilteredCompleted();
-        const totKm = list.reduce((a, r) => a + (r.distance_meters || 0) / 1000, 0);
-        const totToll = list.reduce((a, r) => a + (r.applied_toll || 0), 0);
-        const totFare = list.reduce((a, r) => a + (r.total_fare || 0), 0);
+      getFilteredCompleted() {
+        const selectedCode = document.getElementById('stat-driver-select')?.value || '';
+        const kw = (document.getElementById('stat-driver-keyword')?.value || '').trim().toLowerCase();
+        return this.getDateFilteredCompleted().filter(r => {
+          const code = String(r.driver_code || '');
+          const name = String(r.driver_name || '');
+          if (selectedCode && code !== selectedCode) return false;
+          if (kw && !code.toLowerCase().includes(kw) && !name.toLowerCase().includes(kw)) return false;
+          return true;
+        });
+      },
 
-        document.getElementById('st-cnt').textContent = `${list.length}건`;
+      renderStats() {
+        const selectedCode = document.getElementById('stat-driver-select')?.value || '';
+        const kw = (document.getElementById('stat-driver-keyword')?.value || '').trim().toLowerCase();
+        const dateList = this.getDateFilteredCompleted();
+        const filteredList = this.getFilteredCompleted();
+
+        const totKm = filteredList.reduce((a, r) => a + (r.distance_meters || 0) / 1000, 0);
+        const totToll = filteredList.reduce((a, r) => a + (r.applied_toll || 0), 0);
+        const totFare = filteredList.reduce((a, r) => a + (r.total_fare || 0), 0);
+
+        const banner = document.getElementById('active-driver-banner');
+        const bannerTxt = document.getElementById('active-driver-banner-text');
+        if (selectedCode || kw) {
+          const drvObj = this.drivers.find(d => String(d.code) === selectedCode);
+          const label = selectedCode
+            ? `${drvObj ? drvObj.name : '선택 기사'}(${selectedCode})`
+            : `검색어 "${document.getElementById('stat-driver-keyword').value.trim()}"`;
+          banner.style.display = 'flex';
+          bannerTxt.textContent = `🔎 현재 [${label}] 기준 매출·상세 내역만 필터링되어 표시 중입니다.`;
+          document.getElementById('st-lbl-cnt').textContent = '검색 기사 완료 건수';
+          document.getElementById('st-lbl-fare').textContent = '검색 기사 매출 합계';
+        } else {
+          banner.style.display = 'none';
+          document.getElementById('st-lbl-cnt').textContent = '전체 완료 건수';
+          document.getElementById('st-lbl-fare').textContent = '전체 매출 합계';
+        }
+
+        document.getElementById('st-cnt').textContent = `${filteredList.length}건`;
         document.getElementById('st-km').textContent = `${totKm.toFixed(1)} km`;
         document.getElementById('st-toll').textContent = `${totToll.toLocaleString()}원`;
         document.getElementById('st-fare').textContent = `${totFare.toLocaleString()}원`;
 
+        // 기사별 매출 요약표 (검색어 입력 시 기사 목록도 함께 필터링)
         const byDriver = new Map();
-        list.forEach(r => {
-          const key = r.driver_code || '미지정';
-          const cur = byDriver.get(key) || { name: r.driver_name || '미지정', code: key, cnt: 0, km: 0, toll: 0, fare: 0 };
+        dateList.forEach(r => {
+          const code = String(r.driver_code || '미지정');
+          const name = String(r.driver_name || '미지정');
+          if (kw && !code.toLowerCase().includes(kw) && !name.toLowerCase().includes(kw)) return;
+          const cur = byDriver.get(code) || { name, code, cnt: 0, km: 0, toll: 0, fare: 0 };
           cur.cnt += 1;
           cur.km += (r.distance_meters || 0) / 1000;
           cur.toll += (r.applied_toll || 0);
           cur.fare += (r.total_fare || 0);
-          byDriver.set(key, cur);
+          byDriver.set(code, cur);
         });
 
         const rows = Array.from(byDriver.values()).sort((a, b) => b.fare - a.fare);
-        document.getElementById('stats-driver-tbody').innerHTML = rows.length ? rows.map(x => `
-          <tr>
+        document.getElementById('stats-driver-tbody').innerHTML = rows.length ? rows.map(x => {
+          const isSel = selectedCode && selectedCode === x.code;
+          return `<tr class="${isSel ? 'selected-driver-row' : ''}">
             <td><strong>${esc(x.name)}</strong> (${esc(x.code)})</td>
             <td>${x.cnt}건</td>
             <td>${x.km.toFixed(1)} km</td>
             <td>${x.toll.toLocaleString()}원</td>
-            <td><strong>${x.fare.toLocaleString()}원</strong></td>
-          </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted);">해당 기간 완료 내역이 없습니다.</td></tr>';
+            <td><strong style="color:var(--primary);">${x.fare.toLocaleString()}원</strong></td>
+            <td>
+              ${isSel
+                ? `<button type="button" class="btn-outline btn-xs" onclick="ADMIN.selectDriverStat('')">선택해제</button>`
+                : `<button type="button" class="btn-primary btn-xs" onclick="ADMIN.selectDriverStat('${esc(x.code)}')">내역보기</button>`}
+            </td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted);">해당 조건의 기사 완료 매출 내역이 없습니다.</td></tr>';
+
+        // 하단 상세 완료 운행 내역표
+        document.getElementById('stat-detail-cnt').textContent = filteredList.length;
+        document.getElementById('stats-detail-tbody').innerHTML = filteredList.length ? filteredList.map(r => {
+          const wps = Array.isArray(r.waypoints) && r.waypoints.length
+            ? `<div style="font-size:0.72rem;color:#b45309;">경유: ${esc(r.waypoints.map(w => w.name).join(' → '))}</div>`
+            : '';
+          const dtStr = new Date(r.updated_at || r.created_at).toLocaleString('ko-KR', {
+            month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+          });
+          return `<tr>
+            <td><strong>#${r.id}</strong><div style="font-size:0.72rem;color:var(--muted);">${dtStr}</div></td>
+            <td><strong>${esc(r.driver_name || '미지정')}</strong> (${esc(r.driver_code || '-')})</td>
+            <td><div>🔵 ${esc(r.origin_name)}</div><div>🔴 ${esc(r.dest_name)}</div>${wps}</td>
+            <td>${((r.distance_meters || 0) / 1000).toFixed(2)} km</td>
+            <td>${(r.applied_toll || 0).toLocaleString()}원</td>
+            <td><strong style="color:var(--primary);">${(r.total_fare || 0).toLocaleString()}원</strong></td>
+            <td><div>${esc(r.customer_phone || '-')}</div>${r.note ? `<div style="font-size:0.72rem;color:var(--muted);">${esc(r.note)}</div>` : ''}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="7" style="text-align:center;padding:22px;color:var(--muted);">표시할 완료 운행 상세 기록이 없습니다.</td></tr>';
       },
 
       exportStatsCSV() {
         const list = this.getFilteredCompleted();
         if (!list.length) return toast('저장할 완료 내역이 없습니다.');
-        const csv = ['배차번호,일시,기사명,기사코드,출발지,도착지,거리(km),통행료,최종요금',
-          ...list.map(r => `${r.id},"${new Date(r.created_at).toLocaleString('ko-KR')}","${r.driver_name||''}","${r.driver_code||''}","${r.origin_name}","${r.dest_name}",${((r.distance_meters||0)/1000).toFixed(2)},${r.applied_toll||0},${r.total_fare||0}`)
+        const selectedCode = document.getElementById('stat-driver-select')?.value || '';
+        const drvObj = this.drivers.find(d => String(d.code) === selectedCode);
+        const drvSuffix = selectedCode ? `_${drvObj ? drvObj.name : ''}(${selectedCode})` : '_전체기사';
+        const from = document.getElementById('stat-from').value || '전체';
+        const to = document.getElementById('stat-to').value || '전체';
+
+        const csv = ['배차번호,완료일시,기사명,기사코드,출발지,도착지,거리(km),통행료,최종요금,손님연락처,메모',
+          ...list.map(r => `${r.id},"${new Date(r.updated_at || r.created_at).toLocaleString('ko-KR')}","${r.driver_name||''}","${r.driver_code||''}","${r.origin_name}","${r.dest_name}",${((r.distance_meters||0)/1000).toFixed(2)},${r.applied_toll||0},${r.total_fare||0},"${r.customer_phone||''}","${(r.note||'').replace(/"/g,'""')}"`)
         ].join('\n');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
-        a.download = `여주배차_정산_${document.getElementById('stat-from').value}_${document.getElementById('stat-to').value}.csv`;
+        a.download = `여주배차_정산${drvSuffix}_${from}_${to}.csv`;
         a.click();
       }
     };
